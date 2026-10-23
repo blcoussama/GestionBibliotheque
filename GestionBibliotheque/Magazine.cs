@@ -1,12 +1,18 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System;
 
 namespace GestionBibliotheque
 {
     public class Magazine : Document
     {
-        public int Numero { get; set; }
+        public const int NumeroMaximum = 100_000;
+
+        private int _numero;
+
+        public int Numero
+        {
+            get => _numero;
+            set => _numero = EntierDansIntervalle(value, "Le numéro", 1, NumeroMaximum);
+        }
 
         public Magazine(string titre, string auteur, int annee, int numero)
             : base(titre, auteur, annee)
@@ -20,9 +26,7 @@ namespace GestionBibliotheque
             Numero = numero;
         }
 
-        public override void AfficherDetails()
-        {
-            Console.WriteLine($"[MAGAZINE] {Titre} - {Auteur} ({Annee}) - N°{Numero} (ID: {Id})");
-        }
+        public override string Decrire() =>
+            $"[MAGAZINE] {Titre} - {Auteur} ({Annee}) - N°{Numero} (ID: {Id})";
     }
 }

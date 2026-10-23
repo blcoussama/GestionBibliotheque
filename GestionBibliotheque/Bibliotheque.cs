@@ -167,6 +167,11 @@ namespace GestionBibliotheque
                         {
                             Console.WriteLine($"❌ Erreur de format de données à la ligne {ligneCourante}. Détail : {ex.Message}");
                         }
+                        // Valeur refusée par les validations des documents
+                        catch (ArgumentException ex)
+                        {
+                            Console.WriteLine($"❌ Donnée invalide à la ligne {ligneCourante}. Détail : {ex.Message}");
+                        }
                         // Les erreurs d'accès (IOException) sont gérées par le try/catch principal dans Program.cs
                     }
                 }

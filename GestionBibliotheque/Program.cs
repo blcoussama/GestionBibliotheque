@@ -59,6 +59,11 @@ namespace GestionBibliotheque
                 {
                     AfficherErreur($"[ATTENTION] Opération impossible : {ex.Message}");
                 }
+                // Attrape les valeurs refusées par les validations (titre vide, année hors limites…)
+                catch (ArgumentException ex)
+                {
+                    AfficherErreur($"[DONNÉE INVALIDE] {ex.Message}");
+                }
                 // Attrape les erreurs d'accès au fichier (IOExceptions) comme fichier introuvable
                 catch (IOException ex)
                 {

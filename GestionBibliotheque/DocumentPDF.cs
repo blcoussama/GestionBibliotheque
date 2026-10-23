@@ -1,28 +1,45 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System;
+using System.Globalization;
 
 namespace GestionBibliotheque
 {
     public class DocumentPDF : Document // Hérite de Document
     {
-        public double TailleEnMo { get; set; } // Propriété spécifique
+        public const double TailleMaximaleMo = 100_000;
 
-        public DocumentPDF(string titre, string auteur, int annee, double taille)
+        private double _tailleEnMo;
+
+        public double TailleEnMo // Propriété spécifique
+        {
+            get => _tailleEnMo;
+            set
+            {
+                // NaN et l'infini sont refusés en plus des valeurs hors limites.
+                if (!double.IsFinite(value) || value <= 0 || value > TailleMaximaleMo)
+                {
+                    throw new ArgumentException(
+                        $"La taille doit être strictement positive et au plus {TailleMaximaleMo.ToString(CultureInfo.InvariantCulture)} Mo.");
+                }
+
+                _tailleEnMo = value;
+            }
+        }
+
+        public DocumentPDF(string titre, string auteur, int annee, double tailleEnMo)
             : base(titre, auteur, annee)
         {
-            TailleEnMo = taille;
+            TailleEnMo = tailleEnMo;
         }
 
-        public DocumentPDF(Guid id, string titre, string auteur, int annee, double taille)
+        public DocumentPDF(Guid id, string titre, string auteur, int annee, double tailleEnMo)
             : base(id, titre, auteur, annee)
         {
-            TailleEnMo = taille;
+            TailleEnMo = tailleEnMo;
         }
 
-        public override void AfficherDetails()
-        {
-            Console.WriteLine($"[PDF] {Titre} - {Auteur} ({Annee}) - {TailleEnMo} Mo (ID: {Id})");
-        }
+        // Format indépendant de la langue du système : « 2.5 Mo ».
+        public override string Decrire() => string.Create(
+            CultureInfo.InvariantCulture,
+            $"[PDF] {Titre} - {Auteur} ({Annee}) - {TailleEnMo:0.##} Mo (ID: {Id})");
     }
 }

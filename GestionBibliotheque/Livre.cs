@@ -1,28 +1,33 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System;
 
 namespace GestionBibliotheque
 {
+    // Héritage : un livre est un document qui possède en plus un nombre de pages.
     public class Livre : Document
     {
-        public int NombrePages { get; set; }
+        public const int PagesMaximum = 100_000;
 
-        public Livre(string titre, string auteur, int annee, int nbPages)
+        private int _nombrePages;
+
+        public int NombrePages
+        {
+            get => _nombrePages;
+            set => _nombrePages = EntierDansIntervalle(value, "Le nombre de pages", 1, PagesMaximum);
+        }
+
+        public Livre(string titre, string auteur, int annee, int nombrePages)
             : base(titre, auteur, annee)
         {
-            NombrePages = nbPages;
+            NombrePages = nombrePages;
         }
 
-        public Livre(Guid id, string titre, string auteur, int annee, int nbPages)
+        public Livre(Guid id, string titre, string auteur, int annee, int nombrePages)
             : base(id, titre, auteur, annee)
         {
-            NombrePages = nbPages;
+            NombrePages = nombrePages;
         }
 
-        public override void AfficherDetails()
-        {
-            Console.WriteLine($"[LIVRE] {Titre} - {Auteur} ({Annee}) - {NombrePages} pages (ID: {Id})");
-        }
+        public override string Decrire() =>
+            $"[LIVRE] {Titre} - {Auteur} ({Annee}) - {NombrePages} pages (ID: {Id})";
     }
 }
