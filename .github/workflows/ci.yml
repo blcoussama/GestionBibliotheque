@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build, format et tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restaurer les dépendances
+        run: dotnet restore GestionBibliotheque.slnx
+
+      - name: Vérifier le format
+        run: dotnet format GestionBibliotheque.slnx --verify-no-changes --no-restore
+
+      - name: Compiler (avertissements bloquants)
+        run: dotnet build GestionBibliotheque.slnx --no-restore -c Release -warnaserror
+
+      - name: Lancer les tests
+        run: dotnet test --solution GestionBibliotheque.slnx --no-build -c Release
+
+      - name: Packages vulnérables
+        run: |
+          dotnet list GestionBibliotheque.slnx package --vulnerable --include-transitive | tee vulnerables.txt
+          if grep -q "has the following vulnerable packages" vulnerables.txt; then exit 1; fi
+
+      - name: Démonstration du menu (entrée redirigée)
+        working-directory: ${{ runner.temp }}
+        run: |
+          printf '1\n1\nLe Petit Prince\nSaint-Exupéry\n1943\n96\n2\n5\n6\n' \
+            | dotnet "$GITHUB_WORKSPACE/GestionBibliotheque/bin/Release/net10.0/GestionBibliotheque.dll"
