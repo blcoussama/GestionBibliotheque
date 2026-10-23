@@ -1,26 +1,55 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.IO; // Nécessaire pour FileStream, StreamReader, StreamWriter, etc.
+using System.IO; // Nécessaire pour FileStream, TextWriter, etc.
 using System.Linq; // Nécessaire pour les méthodes de collection (Linq)
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace GestionBibliotheque
 {
     public class Bibliotheque
     {
-        // Collection de documents
-        private List<Document> documents;
+        // Version du format de sauvegarde, vérifiée au chargement.
+        public const int VersionFormat = 1;
 
-        public Bibliotheque()
+        private static readonly JsonSerializerOptions OptionsJson = new()
         {
-            documents = new List<Document>();
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            // Accents et guillemets écrits tels quels dans le fichier : ce JSON
+            // n'est jamais inséré dans une page HTML.
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            // Le champ « type » peut être n'importe où dans un fichier modifié à la main.
+            AllowOutOfOrderMetadataProperties = true,
+            // Un titre null ou un champ manquant est une erreur, pas une valeur par défaut.
+            RespectNullableAnnotations = true,
+            RespectRequiredConstructorParameters = true,
+        };
+
+        // Collection de documents
+        private readonly List<Document> documents = new();
+        private readonly TextWriter sortie;
+
+        public Bibliotheque(TextWriter? sortie = null)
+        {
+            this.sortie = sortie ?? Console.Out;
         }
+
+        public IReadOnlyList<Document> Documents => documents.AsReadOnly();
 
         // --- PARTIE 1.3 : GESTION DE LA LISTE ---
 
         public void AjouterDocument(Document d)
         {
+            ArgumentNullException.ThrowIfNull(d);
+            if (documents.Any(existant => existant.Id == d.Id))
+            {
+                throw new ArgumentException($"Un document avec l'ID {d.Id} existe déjà.");
+            }
+
             documents.Add(d);
-            Console.WriteLine("✅ Document ajouté avec succès.");
+            sortie.WriteLine("✅ Document ajouté avec succès.");
         }
 
         public void SupprimerDocument(Guid id)
@@ -32,151 +61,158 @@ namespace GestionBibliotheque
                 throw new DocumentNonTrouveException($"Impossible de supprimer : Le document avec l'ID {id} n'existe pas.");
             }
             documents.Remove(doc);
-            Console.WriteLine("🗑️ Document supprimé.");
+            sortie.WriteLine("🗑️ Document supprimé.");
         }
 
-        public void Rechercher(string motCle)
+        public IReadOnlyList<Document> Rechercher(string motCle)
         {
+            if (string.IsNullOrWhiteSpace(motCle))
+            {
+                throw new ArgumentException("Le mot-clé de recherche ne peut pas être vide.");
+            }
+
             // Recherche insensible à la casse dans le Titre ou l'Auteur
+            string recherche = motCle.Trim();
             var resultats = documents.Where(d =>
-                d.Titre.Contains(motCle, StringComparison.OrdinalIgnoreCase) ||
-                d.Auteur.Contains(motCle, StringComparison.OrdinalIgnoreCase)).ToList();
+                d.Titre.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+                d.Auteur.Contains(recherche, StringComparison.OrdinalIgnoreCase)).ToList();
 
             if (resultats.Count == 0)
             {
                 // PARTIE 2.1 : Lever une exception personnalisée
-                throw new DocumentNonTrouveException($"Aucun document trouvé pour le mot-clé : {motCle}");
+                throw new DocumentNonTrouveException($"Aucun document trouvé pour le mot-clé : {recherche}");
             }
 
-            Console.WriteLine($"\n--- {resultats.Count} document(s) trouvé(s) ---");
+            sortie.WriteLine($"\n--- {resultats.Count} document(s) trouvé(s) ---");
             foreach (var doc in resultats)
             {
-                doc.AfficherDetails(); // Utilisation du polymorphisme
+                doc.AfficherDetails(sortie); // Utilisation du polymorphisme
             }
+
+            return resultats;
         }
 
         public void AfficherTous()
         {
             if (documents.Count == 0)
             {
-                Console.WriteLine("La bibliothèque est vide.");
+                sortie.WriteLine("La bibliothèque est vide.");
                 return;
             }
 
-            Console.WriteLine("\n--- Liste complète des documents ---");
+            sortie.WriteLine("\n--- Liste complète des documents ---");
             foreach (var doc in documents)
             {
-                doc.AfficherDetails(); // Utilisation du polymorphisme
+                doc.AfficherDetails(sortie); // Utilisation du polymorphisme
             }
         }
 
         // --- PARTIE 3.1 : SAUVEGARDE (FLUX DE DONNÉES) ---
 
+        // Sérialisation JSON : un titre peut contenir « ; », des guillemets ou
+        // des retours à la ligne sans casser le fichier, et les nombres sont
+        // écrits dans un format indépendant de la langue du système.
         public void Sauvegarder(string cheminFichier)
         {
-            // PARTIE 3.3 : Utilisation du bloc 'using' pour garantir la libération des streams
-            using (FileStream fs = new FileStream(cheminFichier, FileMode.Create, FileAccess.Write))
+            string cheminComplet = Path.GetFullPath(cheminFichier);
+            string dossier = Path.GetDirectoryName(cheminComplet) ?? Directory.GetCurrentDirectory();
+            string temporaire = Path.Combine(dossier, $".{Path.GetFileName(cheminComplet)}.{Guid.NewGuid():N}.tmp");
+
+            try
             {
-                using (StreamWriter sw = new StreamWriter(fs))
+                // PARTIE 3.3 : Utilisation du bloc 'using' pour garantir la libération du flux
+                using (FileStream fs = new FileStream(temporaire, FileMode.CreateNew, FileAccess.Write))
                 {
-                    foreach (var doc in documents)
-                    {
-                        string ligne = "";
-                        // Format CSV simple : TYPE;ID;TITRE;AUTEUR;ANNEE;PROPRIETE_SPECIFIQUE
-                        string baseInfo = $"{doc.Id};{doc.Titre};{doc.Auteur};{doc.Annee}";
+                    JsonSerializer.Serialize(fs, new FichierSauvegarde(VersionFormat, new List<Document?>(documents)), OptionsJson);
+                }
 
-                        if (doc is Livre l)
-                            ligne = $"LIVRE;{baseInfo};{l.NombrePages}";
-                        else if (doc is Magazine m)
-                            ligne = $"MAGAZINE;{baseInfo};{m.Numero}";
-                        else if (doc is DocumentPDF p)
-                            ligne = $"PDF;{baseInfo};{p.TailleEnMo}";
-                        else
-                            continue; // Ignorer les types inconnus
-
-                        sw.WriteLine(ligne);
-                    }
+                // Remplacement en une étape : une sauvegarde interrompue ne laisse
+                // jamais un fichier à moitié écrit à la place de l'ancien.
+                File.Move(temporaire, cheminComplet, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporaire))
+                {
+                    File.Delete(temporaire);
                 }
             }
-            Console.WriteLine($"💾 Sauvegarde réussie dans {cheminFichier}");
+
+            sortie.WriteLine($"💾 Sauvegarde réussie dans {cheminFichier} ({documents.Count} documents)");
         }
 
         // --- PARTIE 3.2 : CHARGEMENT (FLUX DE DONNÉES) ---
 
+        // Chargement atomique : le fichier est entièrement lu et validé avant de
+        // remplacer la liste. En cas d'erreur, la bibliothèque reste inchangée.
         public void Charger(string cheminFichier)
         {
-            // Gérer le fichier introuvable (sera rattrapé par le try/catch du Program.cs si ce n'est pas géré ici)
+            // Gérer le fichier introuvable (rattrapé par le try/catch du menu)
             if (!File.Exists(cheminFichier))
             {
                 throw new FileNotFoundException($"Le fichier de sauvegarde '{cheminFichier}' est introuvable.");
             }
 
-            documents.Clear();
-            int ligneCourante = 0;
-
-            // PARTIE 3.3 : Utilisation du bloc 'using'
-            using (FileStream fs = new FileStream(cheminFichier, FileMode.Open, FileAccess.Read))
+            List<Document> charges;
+            try
             {
-                using (StreamReader sr = new StreamReader(fs))
+                // PARTIE 3.3 : Utilisation du bloc 'using'
+                using (FileStream fs = new FileStream(cheminFichier, FileMode.Open, FileAccess.Read))
                 {
-                    string? ligne;
-                    while ((ligne = sr.ReadLine()) != null)
-                    {
-                        ligneCourante++;
-                        try
-                        {
-                            string[] parties = ligne.Split(';');
-
-                            // Gérer l'erreur de Format de fichier incorrect (PARTIE 2.2)
-                            if (parties.Length < 6)
-                                throw new FormatException("Ligne incomplète ou format de données incorrect.");
-
-                            // Conversion des parties (peut lever FormatException si mauvaise valeur)
-                            string type = parties[0];
-                            Guid id = Guid.Parse(parties[1]);
-                            string titre = parties[2];
-                            string auteur = parties[3];
-                            int annee = int.Parse(parties[4]);
-
-                            Document? doc = null;
-
-                            switch (type)
-                            {
-                                case "LIVRE":
-                                    int nbPages = int.Parse(parties[5]);
-                                    doc = new Livre(id, titre, auteur, annee, nbPages);
-                                    break;
-                                case "MAGAZINE":
-                                    int numero = int.Parse(parties[5]);
-                                    doc = new Magazine(id, titre, auteur, annee, numero);
-                                    break;
-                                case "PDF":
-                                    double taille = double.Parse(parties[5]);
-                                    doc = new DocumentPDF(id, titre, auteur, annee, taille);
-                                    break;
-                                default:
-                                    // Gérer l'erreur de type de document inconnu
-                                    Console.WriteLine($"⚠️ Type de document inconnu ('{type}') à la ligne {ligneCourante}. Ignoré.");
-                                    continue;
-                            }
-
-                            if (doc != null) documents.Add(doc);
-                        }
-                        // FormatException lors du Parse (int.Parse, double.Parse, Guid.Parse)
-                        catch (FormatException ex)
-                        {
-                            Console.WriteLine($"❌ Erreur de format de données à la ligne {ligneCourante}. Détail : {ex.Message}");
-                        }
-                        // Valeur refusée par les validations des documents
-                        catch (ArgumentException ex)
-                        {
-                            Console.WriteLine($"❌ Donnée invalide à la ligne {ligneCourante}. Détail : {ex.Message}");
-                        }
-                        // Les erreurs d'accès (IOException) sont gérées par le try/catch principal dans Program.cs
-                    }
+                    var fichier = JsonSerializer.Deserialize<FichierSauvegarde>(fs, OptionsJson)
+                        ?? throw new InvalidDataException("Le fichier de sauvegarde est vide.");
+                    charges = Valider(fichier);
                 }
             }
-            Console.WriteLine($"🔄 Chargement terminé. {documents.Count} documents chargés.");
+            // PARTIE 2.2 : format de fichier incorrect (JSON invalide, type inconnu…)
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException($"Fichier de sauvegarde illisible : {ex.Message}", ex);
+            }
+            catch (NotSupportedException ex)
+            {
+                throw new InvalidDataException($"Fichier de sauvegarde illisible : {ex.Message}", ex);
+            }
+            // Valeur refusée par les validations des documents (année, pages…)
+            catch (ArgumentException ex)
+            {
+                throw new InvalidDataException($"Donnée invalide dans le fichier de sauvegarde : {ex.Message}", ex);
+            }
+
+            documents.Clear();
+            documents.AddRange(charges);
+            sortie.WriteLine($"🔄 Chargement terminé. {documents.Count} documents chargés.");
         }
+
+        private static List<Document> Valider(FichierSauvegarde fichier)
+        {
+            if (fichier.Version != VersionFormat)
+            {
+                throw new InvalidDataException(
+                    $"Version de fichier non prise en charge : {fichier.Version} (attendue : {VersionFormat}).");
+            }
+
+            var charges = new List<Document>();
+            var ids = new HashSet<Guid>();
+            foreach (var document in fichier.Documents)
+            {
+                if (document is null)
+                {
+                    throw new InvalidDataException("Le fichier de sauvegarde contient un document vide.");
+                }
+                if (!ids.Add(document.Id))
+                {
+                    throw new InvalidDataException($"ID en double dans le fichier de sauvegarde : {document.Id}.");
+                }
+                charges.Add(document);
+            }
+
+            return charges;
+        }
+
+        // Contenu du fichier : { "version": 1, "documents": [ { "type": "LIVRE", ... } ] }
+        private sealed record FichierSauvegarde(
+            [property: JsonPropertyName("version")] int Version,
+            [property: JsonPropertyName("documents")] List<Document?> Documents);
     }
 }

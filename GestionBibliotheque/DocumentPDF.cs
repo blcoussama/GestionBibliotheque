@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using System.Globalization;
 
 namespace GestionBibliotheque
@@ -31,6 +32,8 @@ namespace GestionBibliotheque
             TailleEnMo = tailleEnMo;
         }
 
+        // Constructeur utilisé pour relire un document depuis le fichier JSON.
+        [JsonConstructor]
         public DocumentPDF(Guid id, string titre, string auteur, int annee, double tailleEnMo)
             : base(id, titre, auteur, annee)
         {

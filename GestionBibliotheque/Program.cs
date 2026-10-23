@@ -6,7 +6,7 @@ namespace GestionBibliotheque
     class Program
     {
         // Nom du fichier de sauvegarde
-        private const string FICHIER_SAUVEGARDE = "bibliotheque_sauvegarde.txt";
+        private const string FICHIER_SAUVEGARDE = "bibliotheque.json";
 
         static void Main(string[] args)
         {
@@ -63,6 +63,11 @@ namespace GestionBibliotheque
                 catch (ArgumentException ex)
                 {
                     AfficherErreur($"[DONNÉE INVALIDE] {ex.Message}");
+                }
+                // Fichier de sauvegarde invalide : la bibliothèque n'a pas été modifiée
+                catch (InvalidDataException ex)
+                {
+                    AfficherErreur($"[FICHIER INVALIDE] {ex.Message} La bibliothèque n'a pas été modifiée.");
                 }
                 // Attrape les erreurs d'accès au fichier (IOExceptions) comme fichier introuvable
                 catch (IOException ex)

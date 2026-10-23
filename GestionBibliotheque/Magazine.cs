@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace GestionBibliotheque
 {
@@ -20,6 +21,8 @@ namespace GestionBibliotheque
             Numero = numero;
         }
 
+        // Constructeur utilisé pour relire un document depuis le fichier JSON.
+        [JsonConstructor]
         public Magazine(Guid id, string titre, string auteur, int annee, int numero)
             : base(id, titre, auteur, annee)
         {

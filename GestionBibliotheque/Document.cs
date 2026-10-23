@@ -1,10 +1,16 @@
 using System;
 using System.IO;
+using System.Text.Json.Serialization;
 
 namespace GestionBibliotheque
 {
     // Abstraction : un « document » générique n'existe pas, seules ses
     // spécialisations (Livre, Magazine, DocumentPDF) peuvent être créées.
+    // Les attributs JSON enregistrent le type réel dans le champ « type ».
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+    [JsonDerivedType(typeof(Livre), "LIVRE")]
+    [JsonDerivedType(typeof(Magazine), "MAGAZINE")]
+    [JsonDerivedType(typeof(DocumentPDF), "PDF")]
     public abstract class Document
     {
         public const int AnneeMinimale = 1;
@@ -15,22 +21,26 @@ namespace GestionBibliotheque
         private string _auteur = string.Empty;
         private int _annee;
 
+        [JsonPropertyOrder(-1)] // champs communs écrits avant les champs spécifiques
         public Guid Id { get; }
 
         // Encapsulation : chaque propriété valide sa valeur, un document ne peut
         // donc jamais se trouver dans un état incohérent.
+        [JsonPropertyOrder(-1)]
         public string Titre
         {
             get => _titre;
             set => _titre = TexteObligatoire(value, "titre", LongueurMaxTitre);
         }
 
+        [JsonPropertyOrder(-1)]
         public string Auteur
         {
             get => _auteur;
             set => _auteur = TexteObligatoire(value, "auteur", LongueurMaxAuteur);
         }
 
+        [JsonPropertyOrder(-1)]
         public int Annee
         {
             get => _annee;
